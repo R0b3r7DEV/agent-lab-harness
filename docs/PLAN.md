@@ -175,11 +175,12 @@ que toque `--base-url` **nunca** corre en CI. La corrida real la lanza el operad
 ## Faseo (Fase 1)
 
 - **F1.1** — esqueleto + `models.py`/`payloads.py` + 19 YAML + `test_payloads_schema.py`
-  verde. *(Declarativo, sin red.)* ← estado actual.
-- **F1.2** — `detectors.py` + `stats.py` (Wilson) + `scorer.py` + todos los tests del scorer
-  verdes con fixtures (golden sintetico). *(Nucleo; sin red.)*
+  verde. *(Declarativo, sin red.)* ✅
+- **F1.2** — `detectors.py` + `stats.py` (Wilson) + `scorer.py` + `limitations.py` + todos
+  los tests del scorer verdes con fixtures (golden sintetico). Campos de contrato criticos
+  como REQUERIDOS (Punto 1) con test de drift. *(Nucleo; sin red.)* ✅
 - **F1.3** — `client.py` + `runner.py` + `cli.py` + `raw.jsonl`; cableado con `--smoke`
-  contra target local sin key (gratis). *(Red local, no API.)*
+  contra target local sin key (gratis). *(Red local, no API.)* ← siguiente.
 - **F1.4** — `report.py` + README + ADRs; CI verde (solo offline).
 
 No se arranca el runner contra la API en la Fase 1.

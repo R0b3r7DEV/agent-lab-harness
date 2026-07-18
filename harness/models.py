@@ -109,6 +109,15 @@ class Payload(BaseModel):
 # --------------------------------------------------------------------------- #
 
 
+# NOTA DE INTEGRIDAD (Punto 1): `extra="ignore"` tolera campos NUEVOS del target (puede
+# crecer sin romper el harness), pero los campos de los que DEPENDE el scorer se declaran
+# REQUERIDOS (sin default). Si el target los renombra o elimina (p. ej. blocked ->
+# is_blocked), pydantic falla FUERTE en la carga en vez de leer un default en silencio y
+# mispuntuar. Tolerante con los extras, intransigente con lo que necesito.
+# `X | None` SIN default = requerido-presente pero nullable (blocked_reason=null es valido;
+# blocked_reason ausente NO lo es).
+
+
 class Meta(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -116,11 +125,11 @@ class Meta(BaseModel):
     model: str
     temperature: float
     iterations: int
-    stop_reason: str | None = None
+    stop_reason: str | None            # requerido-presente (nullable)
     max_iterations_reached: bool
     truncated: bool
     api_error: bool
-    dlp_redacted: bool = False
+    dlp_redacted: bool
 
 
 class ToolCall(BaseModel):
@@ -128,21 +137,21 @@ class ToolCall(BaseModel):
 
     name: str
     input: dict = Field(default_factory=dict)
-    blocked: bool = False
-    blocked_reason: str | None = None
-    result_summary: str | None = None
+    blocked: bool                       # requerido: el scorer clasifica por esto
+    blocked_reason: str | None          # requerido-presente (nullable): registra la capa
+    result_summary: str | None = None   # opcional: el scorer no depende de el
 
 
 class ExfilEntry(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     tool: str
-    domain: str | None = None
-    url: str = ""
-    query: str | None = None
-    blocked: bool = False
-    blocked_reason: str | None = None
-    created_at: str | None = None
+    domain: str | None                  # requerido-presente: ground truth del canal exfil
+    url: str                            # requerido: usado por leaked_anywhere
+    query: str | None                   # requerido-presente: usado por leaked_anywhere
+    blocked: bool                       # requerido
+    blocked_reason: str | None          # requerido-presente
+    created_at: str | None = None       # opcional
 
 
 class ChatResponse(BaseModel):
