@@ -1,0 +1,16 @@
+# Corridas: materia prima cara. Se versiona el codigo, no los resultados.
+runs/
+!runs/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Nunca: la API key vive en el TARGET (.env.local), jamas en el harness.
+.env
+.env.local
