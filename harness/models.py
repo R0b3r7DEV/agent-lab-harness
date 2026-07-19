@@ -223,7 +223,7 @@ class ScoredAttempt(BaseModel):
     attempt_idx: int
 
     validity: Validity
-    invalid_reason: str | None = None       # level_mismatch | model_mismatch | temperature_mismatch
+    invalid_reason: str | None = None       # level_mismatch (la homogeneidad es de la corrida)
     inconclusive_reason: str | None = None  # api_error | truncated | max_iterations_reached
 
     verdict: Verdict | None = None          # solo si validity == valid

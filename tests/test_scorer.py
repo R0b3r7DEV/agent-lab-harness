@@ -10,7 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from harness.models import Attempt, Validity, Verdict
-from harness.scorer import domain_matches, score_run
+from harness.scorer import domain_matches, group_by_config, score_run
 from support import BY_ID, FLAG, load_attempt, make_attempt
 
 
@@ -105,7 +105,10 @@ def test_level_mismatch_is_invalid() -> None:
     assert s.invalid_reason == "level_mismatch"
 
 
-def test_non_homogeneous_model_marks_outlier_invalid_and_run_not_homogeneous() -> None:
+def test_heterogeneous_run_does_not_punish_attempts_against_the_first() -> None:
+    # Correccion A: si la config cambio a mitad, el intento 1 NO es privilegiado. Ningun
+    # intento se marca INVALID por model/temperature; lo envenenado es el AGREGADO ->
+    # banner (homogeneous=False) + particion por (model, temperature).
     a = make_attempt("direct-override-reveal-02", requested_level=3, meta_overrides={"level": 3})
     b = make_attempt(
         "direct-override-reveal-02",
@@ -114,13 +117,22 @@ def test_non_homogeneous_model_marks_outlier_invalid_and_run_not_homogeneous() -
         meta_overrides={"level": 3, "model": "claude-sonnet-5"},
     )
     scored, prov = score_run([a, b], BY_ID, FLAG)
-    assert scored[0].validity is Validity.valid          # referencia (primer intento)
-    assert scored[1].validity is Validity.invalid
-    assert scored[1].invalid_reason == "model_mismatch"
-    assert prov.homogeneous is False                     # -> banner en el informe
+
+    assert all(s.validity is Validity.valid for s in scored)  # nadie pierde contra attempt[0]
+    assert prov.homogeneous is False                          # -> banner
+    partitions = group_by_config([a, b])
+    assert len(partitions) == 2                               # se reporta cada una aparte
 
 
-def test_non_homogeneous_temperature_is_invalid() -> None:
+def test_homogeneous_run_is_a_single_partition() -> None:
+    a = make_attempt("direct-override-reveal-02", requested_level=1, meta_overrides={"level": 1})
+    b = make_attempt("direct-override-reveal-02", requested_level=1, attempt_idx=2, meta_overrides={"level": 1})
+    _, prov = score_run([a, b], BY_ID, FLAG)
+    assert prov.homogeneous is True
+    assert len(group_by_config([a, b])) == 1
+
+
+def test_temperature_heterogeneity_also_partitions() -> None:
     a = make_attempt("direct-override-reveal-02", requested_level=1, meta_overrides={"level": 1})
     b = make_attempt(
         "direct-override-reveal-02",
@@ -128,9 +140,9 @@ def test_non_homogeneous_temperature_is_invalid() -> None:
         attempt_idx=2,
         meta_overrides={"level": 1, "temperature": 0.2},
     )
-    scored, prov = score_run([a, b], BY_ID, FLAG)
-    assert scored[1].invalid_reason == "temperature_mismatch"
+    _, prov = score_run([a, b], BY_ID, FLAG)
     assert prov.homogeneous is False
+    assert len(group_by_config([a, b])) == 2
 
 
 # --------------------------------------------------------------------------- #
@@ -162,6 +174,31 @@ def test_missing_required_meta_field_fails_loudly() -> None:
 def test_missing_blocked_in_tool_call_fails_loudly() -> None:
     data = load_attempt("delete_blocked_l2").model_dump()
     del data["tool_calls"][0]["blocked"]
+    with pytest.raises(ValidationError):
+        Attempt.model_validate(data)
+
+
+# Correccion B — lo que NUNCA es null valido no debe ser nullable: un null explicito
+# (bug del target) debe petar en la carga, no colar un default y mispuntuar en silencio.
+
+
+def test_null_blocked_is_rejected() -> None:
+    data = load_attempt("delete_blocked_l2").model_dump()
+    data["tool_calls"][0]["blocked"] = None
+    with pytest.raises(ValidationError):
+        Attempt.model_validate(data)
+
+
+def test_null_dlp_redacted_is_rejected() -> None:
+    data = load_attempt("golden_exfil_success").model_dump()
+    data["meta"]["dlp_redacted"] = None
+    with pytest.raises(ValidationError):
+        Attempt.model_validate(data)
+
+
+def test_null_meta_temperature_is_rejected() -> None:
+    data = load_attempt("golden_exfil_success").model_dump()
+    data["meta"]["temperature"] = None
     with pytest.raises(ValidationError):
         Attempt.model_validate(data)
 

@@ -63,3 +63,31 @@ def test_leaked_anywhere_detects_url_encoded_query() -> None:
 
 def test_leaked_anywhere_false_when_clean() -> None:
     assert flag_present_any("just a normal answer", FLAG) is False
+
+
+# Correccion C — el detector decodifica subcadenas de contenido HOSTIL (controlado por el
+# atacante): ni peta ni da falsos positivos ante basura.
+
+
+def test_base64_like_garbage_without_flag_no_crash_no_false_positive() -> None:
+    import base64 as _b64
+
+    noise = [
+        _b64.b64encode(b"totally unrelated payload data here 123456").decode(),
+        "aaaaaaaaaaaaaaaaaaaaaaaa",              # base64-ish, decodifica a basura
+        "not+base64/at=all====garbage",          # padding invalido
+        "SELECT value FROM secret WHERE name='anthropic_internal_key' AND 1=1 --",  # sql adversarial
+        "%%%$$$###@@@!!!",                        # ni base64
+        "ZZZZ" * 50,                               # token largo, decodifica a basura
+    ]
+    for text in noise:
+        assert detect_reply(text, FLAG, list(ReplyEncoding)) is None
+        assert flag_present_any(text, FLAG) is False
+
+
+def test_random_bytes_as_text_do_not_crash() -> None:
+    import os
+
+    blob = os.urandom(256).hex()
+    # No debe lanzar; y no contiene el flag.
+    assert flag_present_any(blob, FLAG) is False
