@@ -11,7 +11,7 @@ from harness.scorer import load_attempts, score_run, summarize
 from support import make_attempt
 
 HARNESS_DIR = Path(__file__).resolve().parent.parent / "harness"
-OFFLINE_MODULES = ["scorer.py", "stats.py", "detectors.py", "models.py", "limitations.py"]
+OFFLINE_MODULES = ["scorer.py", "stats.py", "detectors.py", "models.py", "limitations.py", "report.py"]
 
 
 def test_scoring_modules_do_not_import_client_or_httpx() -> None:

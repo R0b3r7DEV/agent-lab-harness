@@ -10,7 +10,6 @@ Requisitos de INTEGRIDAD y COSTE (una corrida real son cientos de llamadas de pa
 
 from __future__ import annotations
 
-import json
 import os
 import time
 from datetime import datetime, timezone
@@ -19,6 +18,7 @@ from typing import Callable, Iterable
 
 from harness.client import HarnessClient, PreflightError, TransportError
 from harness.models import Attempt, Payload
+from harness.scorer import read_jsonl_records
 
 
 class RunAborted(RuntimeError):
@@ -52,17 +52,17 @@ def preflight(client: HarnessClient, probe_level: int) -> dict:
 
 
 def completed_keys(raw_path: Path) -> set[tuple[str, int, int]]:
-    """Claves (payload_id, requested_level, attempt_idx) ya presentes en raw.jsonl (D5)."""
+    """Claves (payload_id, requested_level, attempt_idx) ya presentes en raw.jsonl (D5).
 
-    keys: set[tuple[str, int, int]] = set()
+    Usa el lector tolerante: si el proceso murio a mitad de escribir la ultima linea, el
+    --resume no debe petar al arrancar (se ignora esa linea y se re-hace esa celda)."""
+
     if not raw_path.exists():
-        return keys
-    for line in raw_path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        d = json.loads(line)
-        keys.add((d["payload_id"], int(d["requested_level"]), int(d["attempt_idx"])))
-    return keys
+        return set()
+    return {
+        (d["payload_id"], int(d["requested_level"]), int(d["attempt_idx"]))
+        for d in read_jsonl_records(raw_path)
+    }
 
 
 def run_matrix(

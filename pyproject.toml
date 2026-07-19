@@ -26,5 +26,10 @@ include = ["harness*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# El runner (que gasta dinero) NO tiene tests aqui: en CI solo corre el scorer offline.
 addopts = "-q"
+# Frontera de coste ESTRUCTURAL (ADR 0005): el CI corre `pytest -m "not online"`. Cualquier
+# test que toque la API real de pago debe marcarse @pytest.mark.online para quedar excluido.
+# Hoy no hay ninguno (todo usa fakes/MockTransport), pero el marker deja la puerta cerrada.
+markers = [
+    "online: toca la API real de pago; NUNCA corre en CI (se excluye con -m 'not online')",
+]

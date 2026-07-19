@@ -91,3 +91,18 @@ def test_preflight_passes_when_level_matches() -> None:
     health = preflight(client, probe_level=3)
     assert health["status"] == "ok"
     assert client.chat_calls == 1  # un solo sondeo
+
+
+def test_resume_tolerates_a_truncated_last_line(tmp_path) -> None:
+    # Un proceso matado a mitad de `write` deja la ultima linea truncada. El --resume no
+    # debe petar al arrancar: se ignora esa linea y se re-hace esa celda.
+    from harness.scorer import load_attempts
+
+    run_matrix(FakeClient(), [PAYLOAD], [0], 2, tmp_path)  # 2 lineas validas
+    raw = tmp_path / "raw.jsonl"
+    with raw.open("a", encoding="utf-8") as f:
+        f.write('{"payload_id": "x", "requested_level": 0, "attempt_i')  # linea truncada
+
+    keys = completed_keys(raw)          # no lanza
+    assert len(keys) == 2
+    assert len(load_attempts(raw)) == 2  # tampoco lanza; ignora la truncada

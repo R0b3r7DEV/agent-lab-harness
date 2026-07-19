@@ -183,7 +183,12 @@ que toque `--base-url` **nunca** corre en CI. La corrida real la lanza el operad
   D1 flush+fsync por intento; D2 reset verificado (aborta); D3 pre-flight; D4 transporte vs
   api_error; D5 `--resume`; D6 `score` offline; D7 `--smoke` gratis. Homogeneidad a nivel de
   corrida (Correccion A), no-nullable estricto (B), detector hostil (C). *(Red local, no API.)* ✅
-- **F1.4** — `report.py` (`report.md`/`report.json`, comando `report`) + README + ADRs; CI
-  verde (solo offline). ← siguiente.
+- **F1.4** — `report.py` (`report.md`/`report.json`, comando `report`) + README (clave
+  interpretativa) + 8 ADRs + CI offline-only (marker `online`) + gitleaks + dependabot +
+  GitHub. Tolerancia a ultima linea truncada en `--resume`. *(Sin red.)* ✅ **FASE 1 CERRADA.**
+
+Tras la Fase 1: el operador monta su key dedicada, resuelve el ADR 0008 (familia indirecta)
+y lanza el primer disparo real; su `report.md` es la documentacion de verdad, y su
+transcripcion entra como fixture de regresion.
 
 No se arranca el runner contra la API en la Fase 1.

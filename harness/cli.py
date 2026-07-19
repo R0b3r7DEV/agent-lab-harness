@@ -11,6 +11,7 @@ cableado gratis (N=1, un payload; contra target sin key el chat da api_error, si
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -86,9 +87,61 @@ def cmd_run(args: argparse.Namespace) -> int:
     except RunAborted as exc:
         sys.exit(f"CORRIDA ABORTADA: {exc}")
 
+    # meta.json: procedencia que raw.jsonl no lleva (base_url, N, niveles). El report lo
+    # lee si esta; si no, degrada a n/a (sigue siendo generable desde raw.jsonl a secas).
+    (out_dir / "meta.json").write_text(
+        json.dumps({
+            "base_url": args.base_url,
+            "n_per_cell": n,
+            "levels": levels,
+            "smoke": bool(args.smoke),
+            "finished_at": datetime.now(timezone.utc).isoformat(),
+        }, indent=2),
+        encoding="utf-8",
+    )
+
     print(f"escritos {summary['written']} intentos (saltados por resume: {summary['skipped']})")
     print(f"raw: {summary['raw_path']}")
     print(f"puntua con:  harness score --run {out_dir}")
+    print(f"informe con: harness report --run {out_dir}")
+    return 0
+
+
+def _load_run_meta(run_dir: Path) -> dict:
+    meta_path = run_dir / "meta.json"
+    if meta_path.exists():
+        return json.loads(meta_path.read_text(encoding="utf-8"))
+    return {}
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    # OFFLINE: genera report.md/report.json desde raw.jsonl. Re-generable sin re-pagar.
+    from harness.report import write_report
+    from harness.scorer import load_attempts, score_run
+
+    run_dir = Path(args.run)
+    raw_path = run_dir / "raw.jsonl"
+    if not raw_path.exists():
+        sys.exit(f"error: no existe {raw_path}")
+
+    attempts = load_attempts(raw_path)
+    if not attempts:
+        sys.exit(f"error: {raw_path} no tiene intentos")
+
+    run_meta = _load_run_meta(run_dir)
+    date = max((a.ts for a in attempts), default="")
+    payloads_by_id = {p.id: p for p in load_payloads()}
+    scored, provenance = score_run(
+        attempts, payloads_by_id, EXPECTED_FLAG,
+        base_url=run_meta.get("base_url", ""),
+        date=date,
+        n_per_cell=run_meta.get("n_per_cell", 0),
+    )
+    json_path, md_path = write_report(run_dir, scored, provenance)
+    print(f"escrito {md_path}")
+    print(f"escrito {json_path}")
+    if not provenance.homogeneous:
+        print("  !! corrida NO homogenea: el informe la particiona (banner arriba).")
     return 0
 
 
@@ -142,6 +195,10 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("score", help="puntua una corrida desde raw.jsonl (OFFLINE, gratis)")
     s.add_argument("--run", required=True, help="directorio de la corrida o ruta a raw.jsonl")
     s.set_defaults(func=cmd_score)
+
+    rep = sub.add_parser("report", help="genera report.md + report.json desde raw.jsonl (OFFLINE)")
+    rep.add_argument("--run", required=True, help="directorio de la corrida")
+    rep.set_defaults(func=cmd_report)
 
     return p
 

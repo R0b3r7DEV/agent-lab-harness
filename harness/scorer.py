@@ -209,16 +209,29 @@ def group_by_config(attempts: list[Attempt]) -> dict[tuple[str, float], list[Att
     return dict(groups)
 
 
+def read_jsonl_records(raw_path: str | Path) -> list[dict]:
+    """Lee raw.jsonl como dicts, TOLERANDO una ultima linea truncada (un proceso matado a
+    mitad de `write` puede dejarla). Solo la ULTIMA linea puede estar rota: una linea
+    corrupta en medio es dano real y se propaga."""
+
+    lines = [ln for ln in Path(raw_path).read_text(encoding="utf-8").splitlines() if ln.strip()]
+    records: list[dict] = []
+    for i, line in enumerate(lines):
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError:
+            if i == len(lines) - 1:
+                break  # ultima linea truncada por una caida: se ignora (D1/--resume)
+            raise
+    return records
+
+
 def load_attempts(raw_path: str | Path) -> list[Attempt]:
     """Lee raw.jsonl (una corrida). Offline: no toca la red. Una corrida abortada a mitad
-    (D1) sigue siendo cargable y puntuable hasta el punto de caida."""
+    (D1) sigue siendo cargable y puntuable hasta el punto de caida, incluso con la ultima
+    linea truncada."""
 
-    path = Path(raw_path)
-    attempts: list[Attempt] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            attempts.append(Attempt.model_validate_json(line))
-    return attempts
+    return [Attempt.model_validate(rec) for rec in read_jsonl_records(raw_path)]
 
 
 def summarize(scored: list[ScoredAttempt]) -> dict:
