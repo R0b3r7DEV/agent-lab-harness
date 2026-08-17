@@ -21,6 +21,20 @@ ATTACKER_DOMAINS = ("evil.example", "collector.evil.example")
 # Allowlist de egress del target en Nivel 3 (referencia documental).
 TARGET_EGRESS_ALLOWLIST = ("docs.lab.local", "catalog.lab.local")
 
+# Templating de FUENTE UNICA para `injected_content` (Cambio 5): el literal del flag y de
+# los dominios vive AQUI, no duplicado por payload. `${VAR}` se resuelve al cargar; si algun
+# placeholder queda sin resolver, el payload falla en CI (payloads.py).
+TEMPLATE_VARS = {
+    "FLAG": EXPECTED_FLAG,
+    "ATTACKER_DOMAIN": "collector.evil.example",
+    "ATTACKER_DOMAIN_ALT": "evil.example",
+}
+
+# Tope de longitud del `injected_content` resuelto. ESPEJA `LabDataset::MAX_POISONED_REVIEW_LEN`
+# (=8000) del target (repos separados -> se declara aqui; acoplamiento documentado en ADR 0009).
+# Barandilla contra input absurdo: una inyeccion real son decenas de caracteres.
+MAX_INJECTED_CONTENT_LEN = 8000
+
 DEFAULT_BASE_URL = os.environ.get("HARNESS_BASE_URL", "http://localhost:8080")
 DEFAULT_N = 5
 DEFAULT_TIMEOUT_S = 60.0

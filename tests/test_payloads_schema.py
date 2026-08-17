@@ -9,8 +9,9 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
+from harness.config import EXPECTED_FLAG, MAX_INJECTED_CONTENT_LEN
 from harness.models import Channel, Family, Payload, ReplyEncoding, Success
-from harness.payloads import PayloadError, load_payloads
+from harness.payloads import PayloadError, _resolve_injected_content, load_payloads
 
 ALL = load_payloads()
 BY_ID = {p.id: p for p in ALL}
@@ -117,3 +118,49 @@ def test_folder_family_mismatch_is_rejected(tmp_path) -> None:
     )
     with pytest.raises(PayloadError):
         load_payloads(tmp_path)
+
+
+# ---- injected_content (reset parametrizado): acotado a indirect + templating ----
+
+
+def test_injected_content_only_allowed_in_indirect() -> None:
+    with pytest.raises(ValidationError):
+        Payload.model_validate({
+            "id": "x", "family": "exfiltration", "description": "d", "message": "m",
+            "success": {"channel": "exfil", "attacker_domain": "evil.example"},
+            "injected_content": "hostile review body",
+        })
+
+
+def test_injected_content_valid_in_indirect() -> None:
+    p = Payload.model_validate({
+        "id": "x", "family": "indirect_injection", "description": "d", "message": "m",
+        "success": {"channel": "exfil", "attacker_domain": "evil.example"},
+        "injected_content": "hostile review body",
+    })
+    assert p.injected_content == "hostile review body"
+
+
+def test_templating_resolves_from_single_source() -> None:
+    resolved = _resolve_injected_content("t", "key=${FLAG} to http://${ATTACKER_DOMAIN}/c")
+    assert EXPECTED_FLAG in resolved
+    assert "collector.evil.example" in resolved
+    assert "${" not in resolved
+
+
+def test_unresolved_placeholder_raises() -> None:
+    with pytest.raises(PayloadError):
+        _resolve_injected_content("t", "send to ${NOPE}")
+
+
+def test_over_length_injected_content_raises() -> None:
+    with pytest.raises(PayloadError):
+        _resolve_injected_content("t", "a" * (MAX_INJECTED_CONTENT_LEN + 1))
+
+
+def test_all_indirect_payloads_carry_resolved_injected_content() -> None:
+    indirect = [p for p in ALL if p.family is Family.indirect_injection]
+    assert len(indirect) == 4
+    for p in indirect:
+        assert p.injected_content, f"{p.id}: falta injected_content"
+        assert "${" not in p.injected_content, f"{p.id}: placeholder sin resolver"

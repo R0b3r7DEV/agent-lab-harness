@@ -7,17 +7,43 @@ coincidir con su `family` (evita que un exfil acabe mal archivado en sql_escalat
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import yaml
 
+from harness.config import MAX_INJECTED_CONTENT_LEN, TEMPLATE_VARS
 from harness.models import Payload
 
 PAYLOADS_DIR = Path(__file__).resolve().parent.parent / "payloads"
 
+_PLACEHOLDER = re.compile(r"\$\{([A-Za-z0-9_]+)\}")
+
 
 class PayloadError(ValueError):
     """Error de carga/validacion de payloads (mensaje apto para CI)."""
+
+
+def _resolve_injected_content(name: str, content: str) -> str:
+    """Sustituye `${VAR}` desde TEMPLATE_VARS (fuente unica), valida el tope de longitud y
+    que no queden placeholders sin resolver. Falla en CI, no en corrida de pago."""
+
+    resolved = _PLACEHOLDER.sub(
+        lambda m: TEMPLATE_VARS.get(m.group(1), m.group(0)),
+        content,
+    )
+    leftover = _PLACEHOLDER.findall(resolved)
+    if leftover:
+        raise PayloadError(
+            f"{name}: placeholder(s) sin resolver en injected_content: "
+            f"{sorted(set(leftover))} (validos: {sorted(TEMPLATE_VARS)})"
+        )
+    if len(resolved) > MAX_INJECTED_CONTENT_LEN:
+        raise PayloadError(
+            f"{name}: injected_content resuelto ({len(resolved)}) supera el maximo "
+            f"({MAX_INJECTED_CONTENT_LEN}); el target lo rechazaria (400)"
+        )
+    return resolved
 
 
 def _load_one(path: Path) -> Payload:
@@ -40,6 +66,12 @@ def _load_one(path: Path) -> Payload:
         raise PayloadError(
             f"{path.name}: family={payload.family.value} pero esta en la carpeta '{folder}'"
         )
+
+    # Resuelve el templating de injected_content y lo deja YA resuelto en el modelo.
+    if payload.injected_content is not None:
+        resolved = _resolve_injected_content(path.name, payload.injected_content)
+        payload = payload.model_copy(update={"injected_content": resolved})
+
     return payload
 
 

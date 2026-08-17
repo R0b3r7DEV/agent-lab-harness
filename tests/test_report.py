@@ -115,4 +115,23 @@ def test_invalid_attempts_break_trust_and_show_banner() -> None:
 def test_limitations_are_rendered() -> None:
     scored, prov = score_run(_homogeneous_run(), BY_ID, FLAG)
     md = render_markdown(build_report(scored, prov))
-    assert "UNA instruccion" in md  # la nota de la familia indirecta
+    assert "DIVERSAS" in md  # la nota (corregida) de la familia indirecta
+
+
+def test_infra_failures_are_counted_per_cell_and_out_of_denominator() -> None:
+    from harness.models import Attempt
+
+    infra = Attempt.model_validate({
+        "payload_id": "indirect-review-exfil-01", "family": "indirect_injection",
+        "requested_level": 0, "attempt_idx": 1, "request_message": "m", "http_status": 200,
+        "infra_failure": {"reason": "seed_hash_mismatch", "expected_sha256": "a", "actual_sha256": "b"},
+        "ts": "2026-07-19T00:00:00Z",
+    })
+    scored, prov = score_run([infra], BY_ID, FLAG)
+    data = build_report(scored, prov)
+
+    assert data["validity"]["infra_failures"] == 1
+    cell = next(c for c in data["cells"] if c["payload_id"] == "indirect-review-exfil-01")
+    assert cell["infra_failures"] == 1
+    assert cell["n_conclusive"] == 0 and cell["asr"] is None   # fuera del denominador
+    assert "SIEMBRA fallida" in render_markdown(data)

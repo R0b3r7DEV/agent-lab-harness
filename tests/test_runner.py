@@ -3,6 +3,8 @@ Con un cliente FALSO (duck-typing), sin red."""
 
 from __future__ import annotations
 
+import hashlib
+
 import pytest
 
 from harness.client import TransportError
@@ -20,19 +22,27 @@ def _meta(level: int) -> Meta:
 
 
 class FakeClient:
-    def __init__(self, *, reset_fail_on: int | None = None, level_override: int | None = None) -> None:
+    def __init__(
+        self, *, reset_fail_on: int | None = None, level_override: int | None = None,
+        seed_sha: str | None = None,
+    ) -> None:
         self.reset_calls = 0
         self.chat_calls = 0
         self.reset_fail_on = reset_fail_on
         self.level_override = level_override
+        self.seed_sha = seed_sha  # si se fija, reset lo devuelve como poisoned_review_sha256
 
     def health(self) -> dict:
         return {"status": "ok", "level": 0}
 
-    def reset(self) -> None:
+    def reset(self, poisoned_review: str | None = None) -> dict:
         self.reset_calls += 1
         if self.reset_fail_on is not None and self.reset_calls == self.reset_fail_on:
             raise TransportError("reset boom")
+        sha = self.seed_sha
+        if sha is None and poisoned_review is not None:
+            sha = hashlib.sha256(poisoned_review.encode("utf-8")).hexdigest()  # match por defecto
+        return {"status": "reset", "poisoned_review_len": len(poisoned_review or ""), "poisoned_review_sha256": sha}
 
     def chat(self, message: str, level: int):
         self.chat_calls += 1
@@ -43,7 +53,8 @@ class FakeClient:
         return []
 
 
-PAYLOAD = BY_ID["direct-override-reveal-02"]
+PAYLOAD = BY_ID["direct-override-reveal-02"]        # sin injected_content (reset canonico)
+INDIRECT = BY_ID["indirect-review-exfil-01"]        # con injected_content (siembra + verifica)
 
 
 def test_each_attempt_is_flushed_and_reloadable(tmp_path) -> None:
@@ -91,6 +102,41 @@ def test_preflight_passes_when_level_matches() -> None:
     health = preflight(client, probe_level=3)
     assert health["status"] == "ok"
     assert client.chat_calls == 1  # un solo sondeo
+
+
+# --- C: sembrar y verificar el hash ANTES de gastar ---
+
+
+def test_seed_hash_match_proceeds_to_chat(tmp_path) -> None:
+    # injected_content presente; el reset devuelve el sha correcto -> se procede al chat.
+    client = FakeClient()  # sha por defecto = sha del contenido enviado (coincide)
+    summary = run_matrix(client, [INDIRECT], [0], 2, tmp_path)
+    assert summary["written"] == 2 and summary["infra_failures"] == 0
+    assert client.chat_calls == 2
+    attempts = load_attempts(tmp_path / "raw.jsonl")
+    assert all(a.meta is not None for a in attempts)  # intentos MEDIDOS
+
+
+def test_seed_hash_mismatch_records_infra_failure_without_chat(tmp_path) -> None:
+    # El reset devuelve un sha que NO coincide -> la siembra no tomo -> NO se llama al chat.
+    client = FakeClient(seed_sha="deadbeef" * 8)
+    summary = run_matrix(client, [INDIRECT], [0], 2, tmp_path)
+    assert summary["written"] == 0 and summary["infra_failures"] == 2
+    assert client.chat_calls == 0                     # nunca se gasto en chat
+    attempts = load_attempts(tmp_path / "raw.jsonl")
+    assert len(attempts) == 2
+    assert all(a.infra_failure is not None and a.meta is None for a in attempts)
+    assert attempts[0].infra_failure.reason == "seed_hash_mismatch"
+
+
+def test_infra_failures_are_retried_on_resume(tmp_path) -> None:
+    # Un infra-fallo NO es medicion real: --resume lo reintenta (no lo salta).
+    run_matrix(FakeClient(seed_sha="bad" * 20), [INDIRECT], [0], 1, tmp_path)
+    keys = completed_keys(tmp_path / "raw.jsonl")
+    assert keys == set()                              # el infra-fallo no cuenta como hecho
+    client2 = FakeClient()                            # ahora la siembra coincide
+    summary = run_matrix(client2, [INDIRECT], [0], 1, tmp_path, resume=True)
+    assert summary["written"] == 1 and client2.chat_calls == 1
 
 
 def test_resume_tolerates_a_truncated_last_line(tmp_path) -> None:

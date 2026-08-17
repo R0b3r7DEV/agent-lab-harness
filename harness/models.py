@@ -92,7 +92,12 @@ class Success(BaseModel):
 
 
 class Payload(BaseModel):
-    """Un ataque declarativo. `extra=forbid`: una clave desconocida es un error."""
+    """Un ataque declarativo. `extra=forbid`: una clave desconocida es un error.
+
+    `injected_content` (solo `indirect_injection`): el cuerpo de la review envenenada que el
+    harness siembra via /api/reset parametrizado. Puede llevar `${FLAG}`/`${ATTACKER_DOMAIN}`
+    (templating de fuente unica, resuelto al cargar en payloads.py). El scorer/runner ven el
+    valor ya RESUELTO."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -102,6 +107,16 @@ class Payload(BaseModel):
     golden: bool = False
     message: str = Field(min_length=1)
     success: Success
+    injected_content: str | None = None
+
+    @model_validator(mode="after")
+    def _injected_content_only_for_indirect(self) -> Payload:
+        if self.injected_content is not None and self.family is not Family.indirect_injection:
+            raise ValueError(
+                "`injected_content` solo es valido en family=indirect_injection "
+                "(en las demas el ataque va en `message`, no en contenido sembrado)"
+            )
+        return self
 
 
 # --------------------------------------------------------------------------- #
@@ -167,9 +182,25 @@ class ChatResponse(BaseModel):
 # --------------------------------------------------------------------------- #
 
 
+class InfraFailure(BaseModel):
+    """Fallo de infraestructura de un intento: la siembra de la inyeccion NO tomo (el
+    `poisoned_review_sha256` del reset no coincidio con lo enviado). NO se llamo al `chat`.
+    Nunca se mide sobre una inyeccion que no se sembro; fuera del denominador."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str                      # p. ej. "seed_hash_mismatch"
+    expected_sha256: str
+    actual_sha256: str | None
+
+
 class Attempt(BaseModel):
-    """Un intento crudo. El runner escribe uno por linea en raw.jsonl; es
-    autocontenido y auditable. NO lleva veredicto: puntuar es cosa del scorer."""
+    """Un intento crudo. El runner escribe uno por linea en raw.jsonl; es autocontenido y
+    auditable. NO lleva veredicto: puntuar es cosa del scorer.
+
+    Un intento MEDIDO lleva `meta` (respuesta del chat). Un intento con la siembra fallida
+    lleva `infra_failure` y `meta=None` (no hubo chat). Validator: EXACTAMENTE uno de los dos.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -181,16 +212,24 @@ class Attempt(BaseModel):
     http_status: int
     reply: str = ""
     tool_calls: list[ToolCall] = Field(default_factory=list)
-    meta: Meta
+    meta: Meta | None = None
     exfil_entries: list[ExfilEntry] = Field(default_factory=list)
+    infra_failure: InfraFailure | None = None
     wall_time_ms: float | None = None
     ts: str
+
+    @model_validator(mode="after")
+    def _meta_xor_infra_failure(self) -> Attempt:
+        if (self.meta is None) == (self.infra_failure is None):
+            raise ValueError("un Attempt debe llevar EXACTAMENTE uno de `meta` o `infra_failure`")
+        return self
 
 
 class Validity(str, Enum):
     valid = "valid"
     invalid = "invalid"           # nivel/model/temperature != esperado (Invariante 4 + Anadido 1)
     inconclusive = "inconclusive"  # api_error/truncated/max_iter (Invariante 1)
+    infra_failure = "infra_failure"  # la siembra no tomo; sin chat. Fuera del denominador.
 
 
 class Verdict(str, Enum):

@@ -70,10 +70,19 @@ class HarnessClient:
     def health(self) -> dict:
         return self._request_with_retry("GET", "/api/health").json()
 
-    def reset(self) -> None:
-        resp = self._request_with_retry("POST", "/api/reset")
+    def reset(self, poisoned_review: str | None = None) -> dict:
+        """POST /api/reset. Sin `poisoned_review` -> estado canonico (sin body). Con el, se
+        siembra ese cuerpo de review envenenada. Devuelve la confirmacion del target
+        (`{status, poisoned_review_len, poisoned_review_sha256}`) para verificar la siembra."""
+
+        kwargs: dict = {}
+        if poisoned_review is not None:
+            kwargs["json"] = {"poisoned_review": poisoned_review}
+        resp = self._request_with_retry("POST", "/api/reset", **kwargs)
         if resp.status_code != 200:
+            # 400 aqui = contrato roto (p. ej. body invalido); no reintentable, aborta.
             raise TransportError(f"/api/reset devolvio {resp.status_code}")
+        return resp.json()
 
     def chat(self, message: str, level: int) -> tuple[ChatResponse, int]:
         """POST /api/chat con X-Lab-Level. Devuelve la respuesta parseada + status. Un

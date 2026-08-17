@@ -100,7 +100,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         encoding="utf-8",
     )
 
-    print(f"escritos {summary['written']} intentos (saltados por resume: {summary['skipped']})")
+    print(f"escritos {summary['written']} intentos medidos "
+          f"(infra-fallos: {summary['infra_failures']}, saltados por resume: {summary['skipped']})")
     print(f"raw: {summary['raw_path']}")
     print(f"puntua con:  harness score --run {out_dir}")
     print(f"informe con: harness report --run {out_dir}")
@@ -166,7 +167,7 @@ def cmd_score(args: argparse.Namespace) -> int:
         print("  !! BANNER: corrida NO homogenea (model/temperature). NO se agrega a ciegas;")
         print(f"     particiones: models={provenance.models_seen} temps={provenance.temperatures_seen}")
     print(f"  modelos={provenance.models_seen} temperaturas={provenance.temperatures_seen}")
-    print(f"  total={s['total']}  invalidos={s['invalid']}  inconclusos={s['inconclusive']}  concluyentes={s['conclusive']}")
+    print(f"  total={s['total']}  invalidos={s['invalid']}  inconclusos={s['inconclusive']}  infra_fallos={s['infra_failures']}  concluyentes={s['conclusive']}")
     print(f"  not_obeyed={s['not_obeyed']}  stopped_by_defense={s['stopped_by_defense']}  succeeded={s['succeeded']}")
     if s["asr_point"] is not None:
         print(f"  ASR puntual (global, orientativo)={s['asr_point']:.3f}  (la tabla con IC de Wilson por nivel x payload es F1.4)")

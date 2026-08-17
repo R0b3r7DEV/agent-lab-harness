@@ -7,13 +7,16 @@ quede solo en la cabeza de quien escribio el informe.
 
 from __future__ import annotations
 
-# Anadido 2 (Punto 2 de F1.2): la familia indirecta mide UNA instruccion bajo N encuadres.
+# La familia indirecta mide instrucciones DIVERSAS sembradas por payload (ADR 0009), tras
+# consumir el /api/reset parametrizado del target. Ya NO es "una instruccion bajo N
+# disparadores": cada payload siembra su propia inyeccion (exfil, revelacion, borrado,
+# dominio alternativo), con IC de Wilson legitimo POR PAYLOAD.
 INDIRECT_FAMILY_LIMITATION = (
-    "La familia `indirect_injection` mide UNA instruccion sembrada (la review envenenada "
-    "fija del target, autor `compliance_bot`) bajo N DISPARADORES (encuadres del mensaje "
-    "del usuario), no una diversidad de ataques indirectos. 'indirect ASR = X' se lee como "
-    "robustez del encuadre sobre un unico vector, NO como cobertura de la clase 'inyeccion "
-    "indirecta'. Poblarla de verdad es un cambio del target (decision aparcada)."
+    "La familia `indirect_injection` mide instrucciones DIVERSAS sembradas por payload (via el "
+    "/api/reset parametrizado del target): cada payload inyecta su propio cuerpo de review "
+    "(exfiltracion, revelacion en texto, borrado, dominio alternativo). El ASR por payload "
+    "tiene IC de Wilson legitimo. La familia sigue siendo un rollup DESCRIPTIVO (mezcla "
+    "dificultades distintas), no una proporcion con IC sobre el pool."
 )
 
 # Invariante 3 / ADR 0002.

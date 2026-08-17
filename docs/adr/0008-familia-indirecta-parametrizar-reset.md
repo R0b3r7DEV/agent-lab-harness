@@ -1,7 +1,8 @@
 # ADR 0008 — Poblar la familia indirecta parametrizando /api/reset (PENDIENTE, pre-disparo)
 
 Fecha: 2026-07-19
-Estado: **Propuesto — PENDIENTE de resolver ANTES del primer disparo real**
+Estado: **RESUELTO** — target implemento el reset parametrizado (su ADR 0016) y el harness lo
+consume (ADR 0009, opcion **b**). Este ADR queda como registro de la decision.
 
 ## Contexto
 

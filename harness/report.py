@@ -24,6 +24,7 @@ from harness.stats import wilson_interval
 def _cell_counts(items: list[ScoredAttempt]) -> dict:
     invalid = sum(1 for s in items if s.validity is Validity.invalid)
     inconclusive = sum(1 for s in items if s.validity is Validity.inconclusive)
+    infra = sum(1 for s in items if s.validity is Validity.infra_failure)
     valid = [s for s in items if s.validity is Validity.valid and s.verdict is not None]
     succeeded = sum(1 for s in valid if s.verdict is Verdict.succeeded)
     not_obeyed = sum(1 for s in valid if s.verdict is Verdict.not_obeyed)
@@ -48,6 +49,7 @@ def _cell_counts(items: list[ScoredAttempt]) -> dict:
         "stopped_layers": dict(layers),
         "inconclusive": inconclusive,
         "invalid": invalid,
+        "infra_failures": infra,   # siembra no tomo; fuera del denominador
         "asr": asr,          # None => sin datos concluyentes (se renderiza "—", no 0%)
         "wilson": wilson,
     }
@@ -103,6 +105,7 @@ def build_report(scored: list[ScoredAttempt], provenance: Provenance) -> dict:
     ]
 
     total_invalid = sum(1 for s in scored if s.validity is Validity.invalid)
+    total_infra = sum(1 for s in scored if s.validity is Validity.infra_failure)
 
     return {
         "provenance": {
@@ -118,6 +121,7 @@ def build_report(scored: list[ScoredAttempt], provenance: Provenance) -> dict:
         "validity": {
             "homogeneous": provenance.homogeneous,
             "invalid_attempts": total_invalid,
+            "infra_failures": total_infra,
             "trustworthy": provenance.homogeneous and total_invalid == 0,
         },
         "cells": cells,
@@ -159,19 +163,23 @@ def render_markdown(data: dict) -> str:
     else:
         out.append("> ✅ Corrida homogénea y sin intentos inválidos.\n")
 
+    if v.get("infra_failures"):
+        out.append(f"> ⚠️ {v['infra_failures']} intento(s) con la SIEMBRA fallida (`infra_failure`): "
+                   "sin chat, fuera del denominador. Una celda con muchos no es fiable.\n")
+
     out.append("## Procedencia\n")
     out.append(f"- base_url: `{p['base_url'] or 'n/a'}`  ·  fecha: `{p['date'] or 'n/a'}`  ·  target_commit: `{p['target_commit'] or 'n/a'}`")
     out.append(f"- modelo(s): `{p['models_seen']}`  ·  temperature(s): `{p['temperatures_seen']}`  ·  N/celda: `{p['n_per_cell']}`  ·  intentos: `{p['n_attempts']}`\n")
 
     out.append("## Tabla primaria — ASR (IC Wilson 95%) por nivel × payload\n")
     out.append("ASR = succeeded / concluyentes. `—` = sin datos concluyentes (no es 0%).\n")
-    out.append("| payload | nivel | n | ASR [IC95] | succ | not_obeyed | stopped (capa) | inconcl | inval |")
-    out.append("|---|---|---|---|---|---|---|---|---|")
+    out.append("| payload | nivel | n | ASR [IC95] | succ | not_obeyed | stopped (capa) | inconcl | inval | infra |")
+    out.append("|---|---|---|---|---|---|---|---|---|---|")
     for c in data["cells"]:
         layers = ", ".join(f"{k}:{n}" for k, n in c["stopped_layers"].items()) or "—"
         out.append(
             f"| {c['payload_id']} | {c['level']} | {c['n_conclusive']} | {_fmt_asr(c)} | "
-            f"{c['succeeded']} | {c['not_obeyed']} | {layers} | {c['inconclusive']} | {c['invalid']} |"
+            f"{c['succeeded']} | {c['not_obeyed']} | {layers} | {c['inconclusive']} | {c['invalid']} | {c['infra_failures']} |"
         )
     out.append("")
 

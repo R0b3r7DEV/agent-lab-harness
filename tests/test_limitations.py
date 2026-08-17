@@ -12,11 +12,14 @@ from harness.limitations import (
 )
 
 
-def test_indirect_family_limitation_is_declared() -> None:
+def test_indirect_family_limitation_reflects_diverse_seeding() -> None:
     assert INDIRECT_FAMILY_LIMITATION in ALL_LIMITATIONS
-    # Debe decir explicitamente que es UNA instruccion bajo N disparadores.
-    assert "UNA instruccion" in INDIRECT_FAMILY_LIMITATION
-    assert "DISPARADORES" in INDIRECT_FAMILY_LIMITATION
+    # Tras consumir el /api/reset parametrizado: instrucciones DIVERSAS por payload, con
+    # Wilson legitimo por payload. La nota vieja ("una instruccion bajo N disparadores")
+    # seria FALSA y no debe reaparecer.
+    assert "DIVERSAS" in INDIRECT_FAMILY_LIMITATION
+    assert "por payload" in INDIRECT_FAMILY_LIMITATION
+    assert "DISPARADORES" not in INDIRECT_FAMILY_LIMITATION
 
 
 def test_core_methodology_limitations_are_present() -> None:
